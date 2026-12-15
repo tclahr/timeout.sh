@@ -6,6 +6,7 @@ on:
       - main
     paths:
       - '*.sh'
+      - 'tests/**'
 
   # Allows you to run this workflow manually from the Actions tab
   workflow_dispatch:
@@ -23,3 +24,17 @@ jobs:
 
       - name: Run ShellCheck
         uses: ludeeus/action-shellcheck@master
+
+  test:
+    name: Tests
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Clone repo
+        uses: actions/checkout@v4
+
+      - name: Install shells
+        run: sudo apt-get update && sudo apt-get install -y zsh
+
+      - name: Run tests
+        run: sh tests/run.sh dash bash zsh
