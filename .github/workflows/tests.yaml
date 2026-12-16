@@ -1,0 +1,83 @@
+name: Tests
+
+# runs on every pull request to main, with no path filter, so that it can
+# be a required status check before merging
+on:
+  pull_request:
+    branches:
+      - main
+  push:
+    branches:
+      - main
+
+  # Allows you to run this workflow manually from the Actions tab
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  # several shells on the GitHub Ubuntu runners
+  shells:
+    name: Shells on ${{ matrix.os }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        os:
+          - ubuntu-22.04
+          - ubuntu-24.04
+
+    steps:
+      - name: Clone repo
+        uses: actions/checkout@v4
+
+      - name: Install shells
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y busybox ksh mksh posh zsh
+          # BusyBox runs ash when called as 'ash'
+          mkdir -p "${HOME}/bin"
+          ln -s "$(command -v busybox)" "${HOME}/bin/ash"
+          echo "${HOME}/bin" >> "${GITHUB_PATH}"
+
+      - name: Run tests
+        run: sh tests/run.sh dash bash ash ksh mksh posh zsh
+
+  # the default /bin/sh and userland of other Linux distributions
+  distros:
+    name: /bin/sh on ${{ matrix.name }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    container: ${{ matrix.image }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          # BusyBox ash and BusyBox utilities (ps, sed, sleep...)
+          - name: Alpine
+            image: alpine:latest
+            setup: "true"
+          # dash
+          - name: Debian
+            image: debian:stable-slim
+            setup: apt-get update && apt-get install -y procps
+          # bash as sh
+          - name: Rocky Linux
+            image: rockylinux:9
+            setup: dnf install -y procps-ng
+
+    steps:
+      - name: Install dependencies
+        run: ${{ matrix.setup }}
+
+      - name: Clone repo
+        uses: actions/checkout@v4
+
+      - name: Run tests
+        run: sh tests/run.sh sh
